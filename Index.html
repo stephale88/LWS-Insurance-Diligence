@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Risk; EH&amp;B; Retirement - Diligence</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--text:#0f1b33;--muted:#64708a;--line:#e3e8f0;--brand:#12306b;--soft:#eef2fa;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1220;--card:#131c2e;--text:#e8edf7;--muted:#93a0b8;--line:#243049;--brand:#7ea6ff;--soft:#1a2540}}
+html,body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.muted{color:var(--muted)}.line{border-color:var(--line)}.soft{background:var(--soft)}.brand{color:var(--brand)}
+input[type=range]{accent-color:#2f5bd8;width:100%}
+.num{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:2px 6px;width:5.5rem;text-align:right;color:var(--text)}
+.bar{transition:height .35s ease}
+.scroll{overflow-x:auto}
+@media print{nav,header button,.noprint{display:none!important}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const { useState, useMemo, useRef, useEffect } = React;
+const html = htm.bind(React.createElement);
+
+/* ---- Document requests: [id, category, title, filename keywords] ---- */
+const REQS=[
+["r1","P&C","5-year loss runs, all lines",["loss","run","claims"]],
+["r2","P&C","Statement of values / property schedules",["sov","schedule","values","property"]],
+["r3","P&C","Policies, binders & dec pages (GL, umbrella, D&O, cyber)",["policy","dec","binder","umbrella","gl_"]],
+["r4","P&C","Workers’ comp experience mod worksheet",["mod","ncci","wc","workers"]],
+["r5","P&C","Fleet schedule & MVR program",["fleet","mvr","auto"]],
+["r6","D&O / Cyber","D&O policy, change-in-control terms & tail quote",["d&o","do_","tail","runoff","run-off"]],
+["r7","D&O / Cyber","Cyber questionnaire / security attestation",["cyber","security","mfa","soc"]],
+["r8","D&O / Cyber","Incident log & regulatory notices",["incident","breach","notice"]],
+["r9","Health & Benefits","Plan funding docs & stop-loss contracts",["stop","funding","aso","stoploss"]],
+["r10","Health & Benefits","Large claimant & renewal reports",["renewal","large","lcr"]],
+["r11","Health & Benefits","Form 5500s, SPDs & plan documents (health & welfare)",["5500","spd","erisa"]],
+["r12","Health & Benefits","Census & employer contribution schedules",["census","contribution","rates"]],
+["r13","Financial Compliance","ACA filings (1094/1095-C)",["1094","1095","aca"]],
+["r14","Financial Compliance","Nondiscrimination testing results",["nondiscrim","testing","ndt"]],
+["r15","Financial Compliance","Collateral / LOC / loss-fund statements",["collateral","loc","letter","fund"]],
+["r16","Financial Compliance","Premium audit reports & accruals",["audit","premium","accrual"]],
+["r17","Financial Compliance","Surplus-lines & premium tax filings",["tax","surplus"]],
+["r18","Retirement","Plan documents, adoption agreements & amendments",["401k","403b","adoption","amendment","pension","retirement"]],
+["r19","Retirement","Form 5500 & independent plan audit report (retirement)",["plan_audit","plan audit","qpa","audit_401k"]],
+["r20","Retirement","ADP/ACP, coverage & top-heavy testing results",["adp","acp","topheavy","top-heavy","coverage"]],
+["r21","Retirement","Fiduciary governance: committee minutes, IPS & fee reviews",["ips","fiduciary","committee","minutes"]],
+["r22","Retirement","Recordkeeper / TPA / advisor agreements & 408(b)(2) fee disclosures",["recordkeeper","408b2","fee","disclosure","tpa"]],
+["r23","Retirement","Contribution remittance, late-deposit & match true-up records",["remittance","deposit","payroll","match"]],
+["r24","Retirement","DB plan actuarial valuation, funding & PBGC filings",["actuarial","pbgc","afts","valuation"]],
+["r25","Retirement","Correction history (EPCRS/VCP/DFVC) & IRS/DOL audit correspondence",["epcrs","vcp","dfvc","correction"]],
+["r26","Retirement","ERISA fidelity bond & fiduciary liability policy",["bond","erisa_bond"]]
+];
+const REQ=Object.fromEntries(REQS.map(r=>[r[0],r]));
+const CHECK={
+"P&C":[["Review 5-year loss runs for all lines","r1"],["Verify property schedules & valuations (SOV)","r2"],["Confirm GL/umbrella limits and exclusions","r3"],["Assess workers’ comp experience mod & open claims","r4"],["Check fleet / auto safety and MVR program","r5"]],
+"D&O / Cyber":[["Confirm D&O tail (run-off) availability & pricing","r6"],["Review change-in-control provisions","r6"],["Assess cyber controls (MFA, EDR, backups)","r7"],["Review prior incidents & regulatory notices","r8"],["Verify EPL / fiduciary / crime coverage in place","r3"]],
+"Health & Benefits":[["Analyze plan funding (fully vs. self-insured) & stop-loss","r9"],["Review large claimants and renewal trend","r10"],["Audit 5500s, SPDs & plan documents","r11"],["Evaluate retiree / COBRA liabilities","r11"],["Benchmark employer contribution strategy","r12"]],
+"Financial Compliance":[["Validate ACA reporting (1094/1095-C)","r13"],["Confirm ERISA & nondiscrimination testing","r14"],["Review collateral / LOCs and loss-fund balances","r15"],["Reconcile premium audits & accruals","r16"],["Check surplus-lines & premium tax filings","r17"]],
+"Retirement":[["Review plan documents, amendments & operational compliance","r18"],["Review Form 5500 and plan audit findings","r19"],["Confirm ADP/ACP, coverage & top-heavy testing","r20"],["Evaluate fiduciary governance & fee benchmarking","r21"],["Review service agreements & fee disclosures","r22"],["Verify timely deposits & match calculations","r23"],["Assess DB plan funding, PBGC & withdrawal liability","r24"],["Review correction history & IRS/DOL exposure","r25"],["Confirm ERISA bond & fiduciary liability coverage","r26"]]
+};
+const CATS=Object.keys(CHECK);
+const ICON={"P&C":"🏢","D&O / Cyber":"🛡️","Health & Benefits":"❤️","Financial Compliance":"📑","Retirement":"🏦"};
+const STATUSES=["Requested","Received","In review","Accepted"];
+const SCOL={Requested:"#94a3b8",Received:"#2f5bd8",["In review"]:"#f59e0b",Accepted:"#10b981"};
+
+const METRICS=[["P&C loss ratio (5-yr avg, %)",1],["Workers’ comp experience mod",1],["Benefits cost per employee ($)",1],["Employer health contribution share (%)",-1],["Cyber limit ($M)",-1],["D&O limit ($M)",-1],["Open compliance exceptions (#)",1],["Retirement plan total fees (bps of assets)",1],["Retirement plan participation rate (%)",-1],["Average employee deferral rate (%)",-1],["DB plan funded status (%)",-1],["Late-deposit / correction events (#)",1]];
+const TCOR=[["prem","P&C insurance premiums"],["dopre","D&O / Cyber premiums"],["ret","Retained losses (deductibles / SIR)"],["unins","Uninsured & hidden costs"],["admin","Broker, TPA & admin fees"],["coll","Collateral & financing cost"],["rc","Risk control & loss prevention"],["eb","Employer health & welfare benefits cost"],["rp","Employer retirement plan cost (match, fees)"]];
+const num=(v)=>{const x=parseFloat(v);return isNaN(x)?undefined:x;};
+const riskOf=(r)=>{if(r.t==null||r.b==null)return "Not rated";if(r.b===0)return r.dir*(r.t-r.b)>0?"High":"Low";const v=r.dir*(r.t-r.b)/Math.abs(r.b);return v<=0.05?"Low":v<=0.15?"Medium":"High";};
+const BADGE={Low:"bg-emerald-100 text-emerald-800 ring-emerald-300",Medium:"bg-amber-100 text-amber-800 ring-amber-300",High:"bg-rose-100 text-rose-800 ring-rose-300","Not rated":"bg-slate-100 text-slate-600 ring-slate-300"};
+const DOT={Low:"#10b981",Medium:"#f59e0b",High:"#e11d48","Not rated":"#94a3b8"};
+const fmtM=(n)=>(n<0?"-":"")+"$"+Math.abs(n).toFixed(2)+"M";
+const fk=(n)=>"$"+Math.round(n).toLocaleString()+"K";
+const INIT={reqs:{},unassigned:[],manual:{},tcor:{inc:true,v:{},p:{}},bench:{},calc:{},ibnr:{},flag:{},sop:{}};
+const SEED=INIT;
+const nfiles=(S,id)=>((S.reqs[id]||{}).files||[]).length;
+const statusOf=(S,id)=>(S.reqs[id]||{}).status||"Requested";
+const evidenced=(S,id)=>nfiles(S,id)>0;
+
+function Progress({pct,color}){return html`<div class="h-2 w-full rounded-full soft overflow-hidden"><div class="h-2 rounded-full" style=${{width:pct+"%",background:color||"#2f5bd8",transition:"width .3s"}}></div></div>`;}
+
+function Checklist({S,upd}){
+  const doneOf=(c,i)=>!!S.manual[c+i]||evidenced(S,CHECK[c][i][1])||(S.flag||{})[c+i]==="N/A";
+  const total=CATS.reduce((a,c)=>a+CHECK[c].length,0);
+  const cnt=(c)=>CHECK[c].filter((_,i)=>doneOf(c,i)).length;
+  const all=CATS.reduce((a,c)=>a+cnt(c),0), pct=Math.round(all/total*100);
+  const auto=CATS.reduce((a,c)=>a+CHECK[c].filter((x,i)=>evidenced(S,x[1])).length,0);
+  return html`<div class="space-y-5">
+    <div class="card p-5"><div class="flex items-end justify-between mb-3"><div><div class="text-sm muted">Overall diligence progress</div><div class="text-3xl font-semibold">${pct}%</div></div><div class="text-sm muted text-right">${all} of ${total} complete<br/>${auto} auto-addressed by uploaded files</div></div><${Progress} pct=${pct} color="#12306b"/></div>
+    <div class="grid md:grid-cols-2 gap-5">${CATS.map(c=>html`<div key=${c} class="card p-5">
+      <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">${ICON[c]} ${c}</h3><span class="text-xs muted">${cnt(c)}/${CHECK[c].length}</span></div>
+      <${Progress} pct=${cnt(c)/CHECK[c].length*100}/>
+      <ul class="mt-4 space-y-3">${CHECK[c].map(([t,r],i)=>{const ev=evidenced(S,r);return html`<li key=${i}><label class="flex gap-3 items-start text-sm" style=${{cursor:ev?"default":"pointer"}}>
+        <input type="checkbox" class="mt-1 h-4 w-4" checked=${doneOf(c,i)} disabled=${ev} onChange=${()=>upd(s=>({...s,manual:{...s.manual,[c+i]:!s.manual[c+i]}}))}/>
+        <span><span style=${{opacity:doneOf(c,i)?0.55:1}}>${t}</span><br/>
+        <span class="text-xs muted">${ev?"✓ Auto-addressed · "+nfiles(S,r)+" file(s) on “"+REQ[r][2]+"”":"Needs: "+REQ[r][2]}</span></span></label><div class="pl-7 mt-1"><select class="num" style=${{width:"9rem",textAlign:"left"}} value=${(S.flag||{})[c+i]||""} onChange=${e=>upd(s=>({...s,flag:{...s.flag,[c+i]:e.target.value}}))}><option value="">No flag</option><option>Exception</option><option>N/A</option></select></div></li>`;})}</ul></div>`)}</div></div>`;
+}
+
+function Docs({S,upd,svc}){
+  const [busy,setBusy]=useState(false);
+  const total=REQS.length, got=REQS.filter(r=>evidenced(S,r[0])).length;
+  const match=(name)=>{const n=name.toLowerCase();let best=null,bs=0;REQS.forEach(r=>{const s=r[3].filter(k=>n.includes(k)).length;if(s>bs){bs=s;best=r[0];}});return best;};
+  const add=async(files,forced)=>{
+    if(!svc.assets){svc.setMsg("Uploads are turned off in this public demo. You can still change statuses, sign off checklist items and edit every input.");return;}
+    setBusy(true);svc.setMsg("");
+    for(const f of files){
+      try{const u=await svc.assets.upload(f);const e={id:u.id,url:u.url,name:f.name,at:Date.now()};const rid=forced||match(f.name);
+        upd(s=>rid?{...s,reqs:{...s.reqs,[rid]:{status:(s.reqs[rid]||{}).status&&(s.reqs[rid]||{}).status!=="Requested"?s.reqs[rid].status:"Received",files:[...((s.reqs[rid]||{}).files||[]),e]}}}:{...s,unassigned:[...s.unassigned,e]});
+      }catch(err){svc.setMsg("Could not upload "+f.name+": "+((err&&err.message)||"unsupported type or size. Use PDF, image, CSV, text or JSON, up to 20 MB."));}
+    }
+    setBusy(false);
+  };
+  const assign=(e,rid)=>upd(s=>({...s,unassigned:s.unassigned.filter(x=>x.id!==e.id),reqs:{...s.reqs,[rid]:{status:(s.reqs[rid]||{}).status&&s.reqs[rid].status!=="Requested"?s.reqs[rid].status:"Received",files:[...((s.reqs[rid]||{}).files||[]),e]}}}));
+  const rm=async(rid,e)=>{upd(s=>({...s,reqs:{...s.reqs,[rid]:{...s.reqs[rid],files:s.reqs[rid].files.filter(x=>x.id!==e.id)}}}));};
+  const setSt=(rid,st)=>upd(s=>({...s,reqs:{...s.reqs,[rid]:{...(s.reqs[rid]||{}),status:st}}}));
+  return html`<div class="space-y-5">
+    <div class="card p-5"><div class="flex justify-between items-end mb-2"><div><div class="text-sm muted">Document request tracker</div><div class="text-3xl font-semibold">${got}/${total} <span class="text-base muted font-normal">requests have files</span></div></div>
+      <div class="text-xs muted text-right">${STATUSES.map(s=>s+": "+REQS.filter(r=>statusOf(S,r[0])===s).length).join(" · ")}</div></div><${Progress} pct=${got/total*100} color="#12306b"/></div>
+    <label class="card p-6 block text-center cursor-pointer" style=${{borderStyle:"dashed"}} onDragOver=${e=>e.preventDefault()} onDrop=${e=>{e.preventDefault();add([...e.dataTransfer.files]);}}>
+      <div class="font-semibold">${busy?"Uploading…":"Drop files here or click to browse"}</div>
+      <div class="text-xs muted mt-1">Files are auto-matched to a request by filename (e.g. “loss_runs_2025.pdf”). Accepted types: PDF, images, CSV, text, JSON · 20 MB max.</div>
+      <input type="file" multiple class="hidden" onChange=${e=>{add([...e.target.files]);e.target.value="";}}/></label>
+    ${svc.msg?html`<div class="card p-3 text-sm" style=${{borderColor:"#e11d48"}}>${svc.msg}</div>`:null}
+    ${S.unassigned.length?html`<div class="card p-4"><div class="font-semibold text-sm mb-2">Unmatched files (${S.unassigned.length}) — assign to a request</div>${S.unassigned.map(e=>html`<div key=${e.id} class="flex flex-wrap gap-2 items-center text-sm py-1"><a class="brand underline" href=${e.url} target="_blank" rel="noopener">${e.name}</a>
+      <select class="num" style=${{width:"16rem",textAlign:"left"}} value="" onChange=${ev=>ev.target.value&&assign(e,ev.target.value)}><option value="">Assign to…</option>${REQS.map(r=>html`<option key=${r[0]} value=${r[0]}>${r[1]} · ${r[2]}</option>`)}</select></div>`)}</div>`:null}
+    ${CATS.map(c=>html`<div key=${c} class="card p-4"><h3 class="font-semibold mb-2">${ICON[c]} ${c}</h3>
+      ${REQS.filter(r=>r[1]===c).map(r=>{const id=r[0],fs=(S.reqs[id]||{}).files||[];return html`<div key=${id} class="border-t line py-3 text-sm">
+        <div class="flex flex-wrap gap-2 items-center justify-between"><div class="font-medium flex items-center gap-2"><span style=${{width:9,height:9,borderRadius:99,background:SCOL[statusOf(S,id)],display:"inline-block"}}></span>${r[2]}</div>
+        <div class="flex gap-2 items-center"><select class="num" style=${{width:"7.5rem",textAlign:"left"}} value=${statusOf(S,id)} onChange=${e=>setSt(id,e.target.value)}>${STATUSES.map(s=>html`<option key=${s}>${s}</option>`)}</select>
+        <label class="px-3 py-1 rounded-lg soft cursor-pointer text-xs font-medium">Upload<input type="file" multiple class="hidden" onChange=${e=>{add([...e.target.files],id);e.target.value="";}}/></label></div></div>
+        ${fs.length?html`<ul class="mt-1">${fs.map(e=>html`<li key=${e.id} class="text-xs muted flex gap-3"><a class="brand underline" href=${e.url} target="_blank" rel="noopener">${e.name}</a><span>${new Date(e.at).toLocaleDateString()}</span><button class="underline" onClick=${()=>rm(id,e)}>remove</button></li>`)}</ul>`:null}</div>`;})}</div>`)}
+  </div>`;
+}
+
+function NI({v,on,w}){return html`<input class="num" style=${w?{width:w}:null} type="number" step="any" placeholder="—" value=${v==null?"":v} onChange=${e=>on(num(e.target.value))}/>`;}
+
+function Benchmark({S,upd}){
+  const rows=METRICS.map(([m,dir],i)=>({m,dir,...(S.bench[i]||{})}));
+  const set=(i,k,v)=>upd(s=>({...s,bench:{...s.bench,[i]:{...(s.bench[i]||{}),[k]:v}}}));
+  const K=["Low","Medium","High","Not rated"],counts={};K.forEach(k=>counts[k]=0);rows.forEach(r=>counts[riskOf(r)]++);
+  return html`<div class="space-y-5">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${K.map(k=>html`<div key=${k} class="card p-4"><div class="text-xs muted">${k==="Not rated"?k:k+" risk"}</div><div class="text-2xl font-semibold flex items-center gap-2"><span style=${{width:10,height:10,borderRadius:99,background:DOT[k],display:"inline-block"}}></span>${counts[k]}</div></div>`)}</div>
+    <div class="card p-2 scroll"><table class="w-full text-sm" style=${{minWidth:760}}>
+      <thead><tr class="muted text-left text-xs uppercase tracking-wide"><th class="p-3">Metric</th><th class="p-3 text-right">Target</th><th class="p-3 text-right">Peer median</th><th class="p-3 text-right">Best practice</th><th class="p-3 text-right">Gap to best practice</th><th class="p-3">Risk vs. peers</th></tr></thead>
+      <tbody>${rows.map((r,i)=>{const k=riskOf(r);const g=(r.t==null||r.bp==null)?"—":r.bp===0?(r.t===0?"At best practice":"+"+r.t+" over"):((r.t-r.bp)/Math.abs(r.bp)*100>0?"+":"")+((r.t-r.bp)/Math.abs(r.bp)*100).toFixed(1)+"%";return html`<tr key=${i} class="border-t line"><td class="p-3 font-medium">${r.m}</td>
+        <td class="p-3 text-right"><${NI} v=${r.t} on=${v=>set(i,"t",v)}/></td><td class="p-3 text-right"><${NI} v=${r.b} on=${v=>set(i,"b",v)}/></td><td class="p-3 text-right"><${NI} v=${r.bp} on=${v=>set(i,"bp",v)}/></td>
+        <td class="p-3 text-right">${g}</td><td class="p-3"><span class=${"px-2.5 py-1 rounded-full text-xs font-semibold ring-1 "+BADGE[k]}>${k==="Not rated"?k:k+" Risk"}</span></td></tr>`;})}</tbody></table></div>
+    <p class="text-xs muted">Enter the target’s metrics and peer data for similar-size, same-industry companies. Risk is rated once target and peer median are entered: adverse variance ≤5% Low, ≤15% Medium, above 15% High.</p></div>`;
+}
+
+function Tcor({S,upd}){
+  const T=S.tcor,rev=T.rev,lines=TCOR.filter(x=>T.inc||(x[0]!=="eb"&&x[0]!=="rp"));
+  const set=(grp,k,v)=>upd(s=>({...s,tcor:{...s.tcor,[grp]:{...s.tcor[grp],[k]:v}}}));
+  const tot=lines.reduce((a,x)=>a+(T.v[x[0]]||0),0);
+  const pl=rev?lines.filter(x=>T.p[x[0]]!=null):[];
+  const peerD=pl.reduce((a,x)=>a+rev*10*T.p[x[0]],0), actD=pl.reduce((a,x)=>a+(T.v[x[0]]||0),0), gap=actD-peerD;
+  const mx=Math.max(1,...lines.map(x=>Math.max(T.v[x[0]]||0,rev&&T.p[x[0]]!=null?rev*10*T.p[x[0]]:0)));
+  return html`<div class="space-y-5">
+    <div class="grid sm:grid-cols-4 gap-3">
+      <div class="card p-4"><div class="text-xs muted">Total cost of risk</div><div class="text-xl font-semibold brand">${fk(tot)}</div></div>
+      <div class="card p-4"><div class="text-xs muted">% of revenue</div><div class="text-xl font-semibold">${rev?(tot/(rev*1000)*100).toFixed(2)+"%":"—"}</div></div>
+      <div class="card p-4"><div class="text-xs muted">Peer TCOR (lines with peer data)</div><div class="text-xl font-semibold">${pl.length?fk(peerD):"—"}</div></div>
+      <div class="card p-4"><div class="text-xs muted">${gap>0?"Excess vs. peers":"Vs. peers"}</div><div class="text-xl font-semibold" style=${{color:pl.length?(gap>0?"#e11d48":"#10b981"):"inherit"}}>${pl.length?(gap<0?"-":"")+fk(Math.abs(gap)):"—"}</div></div></div>
+    <div class="card p-5"><div class="flex flex-wrap gap-4 items-center mb-4 text-sm"><label>Target revenue ($M) <span class="ml-2"><${NI} v=${rev} on=${v=>upd(s=>({...s,tcor:{...s.tcor,rev:v>0?v:undefined}}))}/></span></label>
+      <label class="flex gap-2 items-center"><input type="checkbox" checked=${T.inc} onChange=${()=>upd(s=>({...s,tcor:{...s.tcor,inc:!s.tcor.inc}}))}/> Include employer benefits & retirement cost</label></div>
+      <div class="space-y-4">${lines.map(x=>{const v=T.v[x[0]]||0,pp=T.p[x[0]],pd=rev&&pp!=null?rev*10*pp:null;return html`<div key=${x[0]}>
+        <div class="flex flex-wrap justify-between items-center gap-2 text-sm mb-1"><span class="font-medium">${x[1]}</span>
+        <span class="muted text-xs flex flex-wrap items-center gap-2">${rev&&v?(v/(rev*10)).toFixed(2)+"% of rev":""}<${NI} v=${T.v[x[0]]} on=${n=>set("v",x[0],n)} w="6rem"/> $K · peer <${NI} v=${pp} on=${n=>set("p",x[0],n)} w="4.5rem"/> % of rev</span></div>
+        ${rev?html`<div class="relative h-3 rounded-full soft"><div class="h-3 rounded-full" style=${{width:v/mx*100+"%",background:pd==null?"#2f5bd8":v>pd*1.15?"#e11d48":v>pd?"#f59e0b":"#10b981"}}></div>${pd!=null?html`<div style=${{position:"absolute",top:-3,bottom:-3,left:pd/mx*100+"%",width:2,background:"var(--text)"}}></div>`:null}</div>`:null}</div>`;})}</div>
+      <p class="text-xs muted mt-4">Enter amounts in $K and the peer cost as a % of revenue. Bars appear once revenue is entered; the black marker is the peer benchmark.</p></div></div>`;
+}
+
+function Slider({label,hint,min,max,step,value,set,fmt}){
+  return html`<div><div class="flex justify-between text-sm mb-1"><span class="font-medium">${label}</span><span class="font-semibold brand">${fmt(value)}</span></div>
+  <input type="range" min=${min} max=${max} step=${step} value=${value} onInput=${e=>set(parseFloat(e.target.value))}/><div class="text-xs muted mt-1">${hint}</div></div>`;
+}
+function Calc({S,upd}){
+  const c=S.calc,g=(k)=>c[k]||0,set=(k,v)=>upd(s=>({...s,calc:{...s.calc,[k]:v}}));
+  const pcI=-g("pc")/100*g("pcB"),benI=-g("ben")/100*g("benB"),retI=-g("ret")/100*g("retB"),tailI=-g("tail")/1000,rec=pcI+benI+retI,net=rec+tailI,base=g("base"),pro=base+net;
+  const steps=[{l:"Base EBITDA",v:base,t:1},{l:"P&C",v:pcI},{l:"Benefits",v:benI},{l:"Retirement",v:retI},{l:"D&O tail",v:tailI},{l:"Pro-forma",v:pro,t:1}];
+  const lo=Math.min(base,pro)-Math.abs(base)*0.1-0.5,hi=Math.max(base,pro)+Math.abs(base)*0.03+0.2,H=220,y=x=>(x-lo)/(hi-lo)*H;let run=base;
+  const bars=steps.map(s=>{if(s.t)return{...s,bot:0,h:Math.max(2,y(s.v))};const a=run,b=run+s.v;run=b;return{...s,bot:y(Math.min(a,b)),h:Math.max(2,Math.abs(y(a)-y(b)))};});
+  const F=(l,k)=>html`<label class="text-sm block">${l}<div class="mt-1"><${NI} v=${c[k]} on=${v=>set(k,v)} w="100%"/></div></label>`;
+  return html`<div class="grid lg:grid-cols-5 gap-5"><div class="card p-5 space-y-5 lg:col-span-2"><h3 class="font-semibold">Baseline inputs ($M)</h3>
+    <div class="grid grid-cols-2 gap-3">${F("Base EBITDA","base")}${F("P&C premium","pcB")}${F("Health & welfare spend","benB")}${F("Retirement employer cost","retB")}</div>
+    <h3 class="font-semibold pt-2">Scenario sliders</h3>
+    <${Slider} label="P&C premium variance" hint="applied to P&C premium baseline" min=${-20} max=${40} step=${1} value=${g("pc")} set=${v=>set("pc",v)} fmt=${v=>(v>0?"+":"")+v+"%"}/>
+    <${Slider} label="Benefits contribution delta" hint="applied to health & welfare spend" min=${-10} max=${20} step=${0.5} value=${g("ben")} set=${v=>set("ben",v)} fmt=${v=>(v>0?"+":"")+v+"%"}/>
+    <${Slider} label="Retirement contribution / fee delta" hint="match harmonization, plan fees, true-ups" min=${-20} max=${30} step=${0.5} value=${g("ret")} set=${v=>set("ret",v)} fmt=${v=>(v>0?"+":"")+v+"%"}/>
+    <${Slider} label="D&O tail cost (one-time)" hint="run-off policy, treated as one-time" min=${0} max=${2000} step=${25} value=${g("tail")} set=${v=>set("tail",v)} fmt=${v=>"$"+v+"K"}/></div>
+    <div class="space-y-5 lg:col-span-3"><div class="grid grid-cols-3 gap-3">
+      <div class="card p-4"><div class="text-xs muted">Recurring impact</div><div class="text-xl font-semibold" style=${{color:rec<0?"#e11d48":"inherit"}}>${fmtM(rec)}</div></div>
+      <div class="card p-4"><div class="text-xs muted">Net EBITDA impact</div><div class="text-xl font-semibold" style=${{color:net<0?"#e11d48":"inherit"}}>${fmtM(net)}</div></div>
+      <div class="card p-4"><div class="text-xs muted">Pro-forma EBITDA</div><div class="text-xl font-semibold brand">${base?"$"+pro.toFixed(2)+"M":"—"}</div></div></div>
+    <div class="card p-5"><h3 class="font-semibold mb-4">EBITDA bridge</h3>${base>0?html`<div><div class="flex items-end justify-around gap-2" style=${{height:H+"px"}}>
+      ${bars.map(b=>html`<div key=${b.l} class="flex-1 relative h-full"><div class="bar absolute left-1/4 right-1/4 rounded-md" style=${{bottom:b.bot+"px",height:b.h+"px",background:b.t?"#12306b":(b.v<0?"#e11d48":"#10b981")}}></div></div>`)}</div>
+      <div class="flex justify-around gap-2 mt-2 text-center">${bars.map(b=>html`<div key=${b.l} class="flex-1 text-xs"><div class="font-semibold">${b.t?"$"+b.v.toFixed(1)+"M":fmtM(b.v)}</div><div class="muted">${b.l}</div></div>`)}</div>
+      <div class="text-xs muted mt-3">Pro-forma impact: ${(net/base*100).toFixed(1)}% of base EBITDA.</div></div>`:html`<div class="text-sm muted">Enter base EBITDA to draw the bridge.</div>`}</div></div></div>`;
+}
+
+const MREC=[
+"Loss experience is above peers. Request carrier large-loss and reserve reviews on open claims and require a loss-control and claims-management plan from management.",
+"Experience mod is above peers. Review return-to-work, safety and claim-reporting practices and model the premium impact of the mod over the next three years.",
+"Cost per covered employee is above peers. Benchmark plan design and funding, review stop-loss terms and run a market check before the next renewal.",
+"Employer contribution share is below peers. Assess retention risk and the cost of harmonizing contributions with the acquirer’s plans.",
+"Cyber limit is below peers. Raise limits toward best practice and make MFA, EDR coverage and a tested incident response plan conditions of closing or 100-day actions.",
+"D&O limit is below peers. Review limit adequacy, bind the run-off (tail) policy at close and evaluate Side A DIC.",
+"Open compliance exceptions need remediation. Require a remediation plan before close and consider a specific indemnity or escrow for unresolved items.",
+"Retirement plan fees are above peers. Run a fee benchmark or RFP with the recordkeeper and advisor and document the outcome in the fiduciary file.",
+"Participation is below peers. Consider auto-enrollment, re-enrollment sweeps and match design changes.",
+"Deferral rate is below peers. Consider auto-escalation and a match structure that rewards higher deferrals.",
+"DB plan funding is below peers. Obtain the actuarial valuation, quantify the shortfall and PBGC exposure, and reflect it in price.",
+"Late deposits or corrections have occurred. Tighten remittance controls, document corrections and confirm lost earnings were paid."];
+const CATM={"P&C":[0,1],"D&O / Cyber":[4,5],"Health & Benefits":[2,3],"Financial Compliance":[6],"Retirement":[7,8,9,10,11]};
+const ORD={"Not rated":0,Low:1,Medium:2,High:3};
+const OVB={Elevated:"High",Moderate:"Medium",Low:"Low"};
+const SEV={r1:"H",r2:"M",r3:"H",r4:"M",r5:"L",r6:"H",r7:"M",r8:"M",r9:"H",r10:"M",r11:"H",r12:"M",r13:"H",r14:"H",r15:"M",r16:"L",r17:"M",r18:"H",r19:"H",r20:"H",r21:"M",r22:"M",r23:"H",r24:"H",r25:"M",r26:"H"};
+const HBR=["r9","r10","r11","r12","r13","r14"];
+const worst=(a)=>a.filter(k=>k in ORD).reduce((w,k)=>ORD[k]>ORD[w]?k:w,"Not rated");
+const itemRisk=(S,c,i,r)=>{const f=(S.flag||{})[c+i];if(f==="N/A")return "N/A";if(f==="Exception")return "High";const ev=evidenced(S,r),st=statusOf(S,r);if(S.manual[c+i]||(ev&&st==="Accepted"))return "Low";const sv=SEV[r];if(ev)return sv==="H"?"Medium":"Low";return sv==="H"?"High":sv==="M"?"Medium":"Low";};
+const PY=["2021-22","2022-23","2023-24","2024-25","2025-26"],DEF_LDF=[1.03,1.07,1.15,1.35,1.9];
+const dl=(n)=>n==null?"—":"$"+Math.round(n).toLocaleString();
+const ibRate=(r)=>r==null?"Not rated":r>=1?"Low":r>=0.85?"Medium":"High";
+const ibCalc=(S)=>{const b=S.ibnr||{};const hEst=b.hm!=null&&b.hl!=null?b.hm*b.hl:null,hRat=hEst>0&&b.hh!=null?b.hh/hEst:null;
+  const ys=PY.map((y,i)=>{const inc=(b.inc||{})[i],l=((b.ldf||{})[i])??DEF_LDF[i];return{y,inc,l,ibnr:inc==null?null:inc*(l-1)};});
+  const pEst=ys.some(x=>x.inc!=null)?ys.reduce((a,x)=>a+(x.ibnr||0),0):null,pRat=pEst>0&&b.ph!=null?b.ph/pEst:null;
+  return{b,hEst,hRat,hR:ibRate(hRat),ys,pEst,pRat,pR:ibRate(pRat)};};
+
+const PHASES=["1. Kickoff & scoping","2. Document collection","3. Compliance verification","4. Quantification & benchmarking","5. Reporting & R&W underwriting","6. Closing & post-closing"];
+const SOP=[
+["s1",0,"Confirm deal structure, timeline and intent to bind buy-side R&W insurance.","Process",[]],
+["s2",0,"Engage the R&W broker; obtain the underwriter’s diligence requirements and standard exclusions list.","Process",[]],
+["s3",0,"Assign diligence owners for P&C, D&O / Cyber, health & benefits, retirement and financial compliance; set materiality thresholds.","Process",[]],
+["s4",0,"Issue the document request list and open the data room.","Process",[]],
+["s5",1,"Collect and log P&C documents: loss runs, SOV, policies, experience mod, fleet / MVR.","P&C",["r1","r2","r3","r4","r5"]],
+["s6",1,"Collect and log D&O, cyber and incident documents.","D&O / Cyber",["r6","r7","r8"]],
+["s7",1,"Collect and log health & welfare documents: funding, stop-loss, large claims, plan documents, census.","Health & Benefits",["r9","r10","r11","r12"]],
+["s8",1,"Collect and log retirement documents: plan document, Form 5500, testing, governance, agreements.","Retirement",["r18","r19","r20","r21","r22"]],
+["s9",1,"Collect and log compliance filings: ACA, nondiscrimination testing, premium audits, collateral, tax filings.","Financial Compliance",["r13","r14","r15","r16","r17"]],
+["s10",1,"Chase outstanding items weekly; escalate any item outstanding more than 10 business days.","Process",[]],
+["s11",2,"Verify limits, deductibles, exclusions and named insureds against the schedule; confirm no cancellation or non-renewal notices.","P&C",["r3"]],
+["s12",2,"Reconcile loss runs to carrier-valued reports; review open claims, reserves and reservation-of-rights letters.","P&C",["r1"]],
+["s13",2,"Verify experience mod calculation, payroll classifications and premium audit results.","P&C",["r4","r16"]],
+["s14",2,"Confirm D&O change-in-control terms and tail quote; review cyber controls attestation.","D&O / Cyber",["r6","r7"]],
+["s15",2,"Confirm health plan funding, stop-loss terms and run-in / run-out; review large claimants and claims lag.","Health & Benefits",["r9","r10"]],
+["s16",2,"Verify ACA 1094/1095-C filings, offers of coverage and any IRS 4980H penalty letters.","Health & Benefits",["r13"]],
+["s17",2,"Verify ERISA compliance: plan documents, SPDs, SMMs, Form 5500 or exemption, COBRA, HIPAA and mental health parity (NQTL) analysis.","Health & Benefits",["r11"]],
+["s18",2,"Confirm Section 125 and nondiscrimination testing results.","Health & Benefits",["r14"]],
+["s19",2,"Review retirement plan document, amendments and IRS opinion letter; confirm operation follows the plan terms.","Retirement",["r18"]],
+["s20",2,"Confirm coverage, ADP/ACP and top-heavy testing and any corrective distributions.","Retirement",["r20"]],
+["s21",2,"Verify timely deposit of deferrals and match calculations.","Retirement",["r23"]],
+["s22",2,"Review fiduciary governance, 408(b)(2) fee disclosures and fee benchmarking.","Retirement",["r21","r22"]],
+["s23",2,"Review Form 5500 filings, plan audit (if required), ERISA bond and fiduciary liability coverage.","Retirement",["r19","r26"]],
+["s24",2,"Confirm whether any DB, multiemployer or Title IV exposure exists; if so, obtain actuarial valuation and PBGC filings.","Retirement",["r24"]],
+["s25",2,"Review correction history (EPCRS / VCP / DFVC) and any IRS or DOL audit correspondence.","Retirement",["r25"]],
+["s26",3,"Complete benchmarking inputs for target, peer median and best practice.","Process",[]],
+["s27",3,"Complete IBNR estimates for the health plan and P&C / workers’ comp and compare to reserves held.","Process",[]],
+["s28",3,"Complete total cost of risk and pro-forma EBITDA impact.","Process",[]],
+["s29",3,"Record exceptions and not-applicable items on the checklist with rationale.","Process",[]],
+["s30",4,"Generate the diligence report; each area owner reviews and signs off.","Process",[]],
+["s31",4,"Deliver the report and disclosure schedules to the R&W underwriter.","Process",[]],
+["s32",4,"Respond to underwriter follow-up questions and attend the underwriting call.","Process",[]],
+["s33",4,"Negotiate exclusions; agree specific indemnity or escrow for known issues.","Process",[]],
+["s34",4,"Complete the no-claims declaration at signing and the bring-down at closing.","Process",[]],
+["s35",5,"Bind the D&O tail (run-off) policy and confirm insurance program transitions at closing.","D&O / Cyber",[]],
+["s36",5,"Remediate exceptions and open compliance items under the post-closing plan (for example, 100 days).","Process",[]],
+["s37",5,"Set the ongoing compliance calendar: Form 5500s, ACA filings, testing, fee reviews, renewals.","Process",[]]];
+const REPS=[
+["Insurance: policies in force, adequate coverage, no cancellations or reservations of rights",["r1","r2","r3"],[0,4,5],""],
+["Workers’ comp, safety and claims history",["r4","r5","r16"],[1],""],
+["D&O, cyber and data security",["r6","r7","r8"],[],""],
+["Employee benefit plans: plan documents, ERISA compliance, SPDs and 5500s (health & welfare)",["r9","r10","r11","r12"],[2,3],""],
+["ACA and other health & welfare law compliance (reporting, nondiscrimination, COBRA)",["r13","r14"],[6],""],
+["Retirement plans: qualification, operation and testing",["r18","r19","r20"],[8,9],""],
+["Retirement fiduciary governance, fees and bonding",["r21","r22","r26"],[7],""],
+["Timely contributions and plan corrections",["r23","r25"],[11],""],
+["No Title IV, multiemployer or DB funding liability",["r24"],[10],""],
+["Undisclosed liabilities and reserves (IBNR, premium audits)",[],[],"b"],
+["Collateral and financial assurance obligations",["r15"],[],""],
+["Premium and surplus-lines taxes",["r17"],[],""]];
+
+function Sop({S,upd}){
+  const sp=S.sop||{},set=(id,k,v)=>upd(s=>({...s,sop:{...s.sop,[id]:{...((s.sop||{})[id]||{}),[k]:v}}}));
+  const done=SOP.filter(x=>(sp[x[0]]||{}).d).length,pct=Math.round(done/SOP.length*100);
+  return html`<div class="space-y-5">
+    <div class="card p-5"><div class="flex items-end justify-between mb-3"><div><div class="text-sm muted">Standard operating procedure: R&W-ready diligence</div><div class="text-3xl font-semibold">${pct}%</div></div><div class="text-sm muted">${done} of ${SOP.length} steps complete</div></div><${Progress} pct=${pct} color="#12306b"/></div>
+    ${PHASES.map((ph,pi)=>{const st=SOP.filter(x=>x[1]===pi),d=st.filter(x=>(sp[x[0]]||{}).d).length;return html`<div key=${ph} class="card p-5"><div class="flex justify-between items-center mb-2"><h3 class="font-semibold">${ph}</h3><span class="text-xs muted">${d}/${st.length}</span></div><${Progress} pct=${d/st.length*100}/>
+      <ul class="mt-4 space-y-3">${st.map(([id,,t,ar,ev])=>{const o=sp[id]||{};return html`<li key=${id} class="text-sm"><div class="flex flex-wrap gap-3 items-start justify-between"><label class="flex gap-3 items-start cursor-pointer flex-1" style=${{minWidth:"16rem"}}><input type="checkbox" class="mt-1 h-4 w-4" checked=${!!o.d} onChange=${()=>set(id,"d",!o.d)}/><span><span style=${{opacity:o.d?0.55:1}}>${t}</span><br/><span class="text-xs muted">${ar}${ev.length?" · evidence on file for "+ev.filter(r=>evidenced(S,r)).length+" of "+ev.length+" requests":""}</span></span></label>
+        <input class="num" style=${{width:"9rem",textAlign:"left"}} placeholder="Owner" value=${o.o||""} onInput=${e=>set(id,"o",e.target.value)}/></div></li>`;})}</ul></div>`;})}
+  </div>`;
+}
+
+function Ibnr({S,upd}){
+  const k=ibCalc(S),b=k.b,set=(p,v)=>upd(s=>({...s,ibnr:{...s.ibnr,[p]:v}}));
+  const setY=(g,i,v)=>upd(s=>({...s,ibnr:{...s.ibnr,[g]:{...((s.ibnr||{})[g]||{}),[i]:v}}}));
+  const BD=(r)=>html`<span class=${"px-2.5 py-1 rounded-full text-xs font-semibold ring-1 "+BADGE[r]}>${r==="Not rated"?r:r+" Risk"}</span>`;
+  const F=(l,v,on,h)=>html`<label class="text-sm block">${l}<div class="mt-1"><${NI} v=${v} on=${on} w="100%"/></div>${h?html`<div class="text-xs muted mt-1">${h}</div>`:null}</label>`;
+  return html`<div class="space-y-5">
+    <div class="card p-5"><div class="flex justify-between items-center mb-3"><h3 class="font-semibold">❤️ Health plan IBNR (lag method)</h3>${BD(k.hR)}</div>
+      <div class="grid sm:grid-cols-3 gap-4">${F("Avg monthly incurred claims ($)",b.hm,v=>set("hm",v))}${F("Avg lag, incurred to paid (months)",b.hl,v=>set("hl",v),"Typically 1.5 to 3 months for medical + Rx")}${F("IBNR reserve held ($)",b.hh,v=>set("hh",v))}</div>
+      <div class="grid grid-cols-3 gap-3 mt-4"><div class="card p-3"><div class="text-xs muted">Estimated IBNR</div><div class="text-lg font-semibold brand">${dl(k.hEst)}</div></div><div class="card p-3"><div class="text-xs muted">Reserve held</div><div class="text-lg font-semibold">${dl(b.hh)}</div></div><div class="card p-3"><div class="text-xs muted">Coverage</div><div class="text-lg font-semibold">${k.hRat==null?"—":Math.round(k.hRat*100)+"%"}</div></div></div></div>
+    <div class="card p-5"><div class="flex justify-between items-center mb-3"><h3 class="font-semibold">🏢 P&C / workers’ comp IBNR (loss development)</h3>${BD(k.pR)}</div>
+      <div class="scroll"><table class="w-full text-sm" style=${{minWidth:520}}><thead><tr class="muted text-left text-xs uppercase tracking-wide"><th class="p-2">Policy year</th><th class="p-2 text-right">Reported incurred ($)</th><th class="p-2 text-right">Dev. factor to ultimate</th><th class="p-2 text-right">Estimated IBNR</th></tr></thead>
+      <tbody>${k.ys.map((y,i)=>html`<tr key=${y.y} class="border-t line"><td class="p-2 font-medium">${y.y}</td><td class="p-2 text-right"><${NI} v=${y.inc} on=${v=>setY("inc",i,v)} w="8rem"/></td><td class="p-2 text-right"><input class="num" type="number" step="0.01" placeholder=${DEF_LDF[i]} value=${((b.ldf||{})[i])??""} onChange=${e=>setY("ldf",i,num(e.target.value))}/></td><td class="p-2 text-right">${dl(y.ibnr)}</td></tr>`)}
+      <tr class="border-t line font-semibold"><td class="p-2">Total</td><td class="p-2 text-right">${dl(k.ys.some(y=>y.inc!=null)?k.ys.reduce((a,y)=>a+(y.inc||0),0):null)}</td><td></td><td class="p-2 text-right">${dl(k.pEst)}</td></tr></tbody></table></div>
+      <div class="grid sm:grid-cols-3 gap-4 mt-4">${F("IBNR reserve held ($)",b.ph,v=>set("ph",v))}<div class="card p-3"><div class="text-xs muted">Coverage of estimate</div><div class="text-lg font-semibold">${k.pRat==null?"—":Math.round(k.pRat*100)+"%"}</div></div><div class="card p-3"><div class="text-xs muted">Shortfall</div><div class="text-lg font-semibold" style=${{color:k.pEst>(b.ph||0)?"#e11d48":"inherit"}}>${k.pEst!=null&&b.ph!=null?dl(Math.max(0,k.pEst-b.ph)):"—"}</div></div></div></div>
+    <p class="text-xs muted">Estimates only. Development factors shown as placeholders are illustrative and should be replaced with carrier or actuarial factors. Rating: reserve held at 100% of the estimate or more is Low, 85% to 99% Medium, below 85% High. Have an actuary validate before relying on these figures.</p></div>`;
+}
+
+function Report({S,upd}){
+  const ref=useRef(null),[note,setNote]=useState("");
+  const dlr=useRef(null);useEffect(()=>{(async()=>{try{if(window.claude&&claude.use)dlr.current=await claude.use("downloads");}catch(e){}})();},[]);
+  const name=(S.meta&&S.meta.name)||"",fl=S.flag||{};
+  const rows=METRICS.map(([m,dir],i)=>({i,m,dir,...(S.bench[i]||{})})),rk=rows.map(riskOf);
+  const ib=ibCalc(S);
+  const items=[];CATS.forEach(c=>CHECK[c].forEach(([t,r],i)=>{const k=itemRisk(S,c,i,r),ev=evidenced(S,r);items.push({c,t,r,k,done:k==="N/A"||ev||!!S.manual[c+i],exc:fl[c+i]==="Exception",st:k==="N/A"?"Not applicable":fl[c+i]==="Exception"?"Exception flagged":ev?"On file · "+statusOf(S,r):S.manual[c+i]?"Manual sign-off":"Open"});}));
+  const done=items.filter(x=>x.done).length,pct=Math.round(done/items.length*100);
+  const got=REQS.filter(r=>evidenced(S,r[0]));
+  const iHigh=items.filter(x=>x.k==="High").length,iMed=items.filter(x=>x.k==="Medium").length;
+  const mHigh=rk.filter(k=>k==="High").length,mMed=rk.filter(k=>k==="Medium").length,unr=rk.filter(k=>k==="Not rated").length;
+  const ibH=[ib.hR,ib.pR].filter(k=>k==="High").length,ibM=[ib.hR,ib.pR].filter(k=>k==="Medium").length;
+  const hi=mHigh+iHigh+ibH,me=mMed+iMed+ibM;
+  const overall=(hi>=3||pct<50)?"Elevated":(hi>=1||pct<80||me>=3)?"Moderate":"Low";
+  const hbItems=items.filter(x=>HBR.includes(x.r)),hbW=worst(hbItems.map(x=>x.k));
+  const sp=S.sop||{},sopDone=SOP.filter(x=>(sp[x[0]]||{}).d).length,sopPct=Math.round(sopDone/SOP.length*100);
+  const reps=REPS.map(([t,rq,mi,fl])=>{const all=items.filter(x=>rq.includes(x.r)),its=all.filter(x=>x.k!=="N/A"),exc=all.some(x=>x.exc);
+    const w=worst([...its.map(x=>x.k),...mi.map(i=>rk[i]),...(fl==="b"?[ib.hR,ib.pR]:[])]),need=[...new Set(its.map(x=>x.r))],have=need.filter(r=>evidenced(S,r));
+    let st,k;if(all.length&&!its.length){st="Not applicable";k="N/A";}else if(exc){st="Known issue: expect exclusion or specific indemnity";k="High";}else if(w==="High"){st="Gap: expect exclusion or special underwriting";k="High";}else if(w==="Medium"){st="Partial: underwriter follow-up likely";k="Medium";}else if(w==="Low"){st="Diligenced: expected to be covered";k="Low";}else{st="Not yet assessed";k="Not rated";}
+    return{t,k,st,need,have};});
+  const rApp=reps.filter(x=>x.k!=="N/A"),rCov=rApp.filter(x=>x.k==="Low").length,rGap=rApp.filter(x=>x.k==="High").length,rPart=rApp.filter(x=>x.k==="Medium").length;
+  const rdy=!rApp.length||rApp.every(x=>x.k==="Not rated")?"Not assessed":(rGap===0&&rPart===0)?"Ready to submit":(rGap<=2&&rCov>=rApp.length*0.5)?"Needs follow-up before submission":"Not ready";
+  const rdyK={"Not assessed":"Not rated","Ready to submit":"Low","Needs follow-up before submission":"Medium","Not ready":"High"}[rdy];
+  const exclList=rApp.filter(x=>x.k==="High").map(x=>x.t);
+  const cats=CATS.map(c=>{const rq=REQS.filter(r=>r[1]===c),g=rq.filter(r=>evidenced(S,r[0])),its=items.filter(x=>x.c===c||(c==="Health & Benefits"&&["r13","r14"].includes(x.r)));
+    const w=worst([...CATM[c].map(i=>rk[i]),...its.map(x=>x.k),c==="Health & Benefits"?ib.hR:"",c==="P&C"?ib.pR:""]);
+    return{c,rq,g,w,its,flags:CATM[c].filter(i=>rk[i]==="High"||rk[i]==="Medium")};});
+  const T=S.tcor,rv=T.rev,tl=TCOR.filter(x=>T.inc||(x[0]!=="eb"&&x[0]!=="rp")),tot=tl.reduce((a,x)=>a+(T.v[x[0]]||0),0);
+  const pl=rv?tl.filter(x=>T.p[x[0]]!=null):[],pD=pl.reduce((a,x)=>a+rv*10*T.p[x[0]],0),aD=pl.reduce((a,x)=>a+(T.v[x[0]]||0),0);
+  const over=pl.filter(x=>(T.v[x[0]]||0)>rv*10*T.p[x[0]]*1.15);
+  const c=S.calc,g=k=>c[k]||0,rec=-g("pc")/100*g("pcB")-g("ben")/100*g("benB")-g("ret")/100*g("retB"),tail=g("tail")/1000;
+  const recs=[],seen={};
+  rows.forEach((r,i)=>{if(rk[i]==="High"||rk[i]==="Medium")recs.push({p:rk[i],a:CATS.find(x=>CATM[x].includes(i)),t:MREC[i]});});
+  if(ib.hR==="High"||ib.hR==="Medium")recs.push({p:ib.hR,a:"Health IBNR",t:"Health plan IBNR reserve covers "+Math.round(ib.hRat*100)+"% of the estimate ("+dl(ib.hEst)+"). Request a claims lag report and run-out data, and adjust the reserve or price for the "+dl(ib.hEst-ib.b.hh)+" shortfall."});
+  if(ib.pR==="High"||ib.pR==="Medium")recs.push({p:ib.pR,a:"P&C / WC IBNR",t:"P&C and workers’ comp IBNR reserve covers "+Math.round(ib.pRat*100)+"% of the estimate ("+dl(ib.pEst)+"). Obtain loss development triangles and an actuarial reserve review, and reflect the "+dl(ib.pEst-ib.b.ph)+" shortfall in price or escrow."});
+  if(rec<0||tail>0)recs.push({p:"High",a:"Valuation",t:"Modeled run-rate cost impact of "+fmtM(rec)+" per year plus a one-time D&O tail of "+fmtM(-tail)+". Reflect in price or negotiate a seller credit."});
+  items.forEach(x=>{if(x.k==="N/A")return;if(x.exc)recs.push({p:"High",a:x.c,t:"Resolve the exception flagged on: "+x.t+"."});
+    else if(!seen[x.r]&&!x.done){seen[x.r]=1;recs.push({p:x.k,a:x.c,t:"Obtain outstanding document: "+REQ[x.r][2]+"."});}
+    else if(!seen[x.r]&&x.k==="Medium"){seen[x.r]=1;recs.push({p:"Medium",a:x.c,t:"Complete review of “"+REQ[x.r][2]+"” and move it to Accepted."});}});
+  reps.forEach(x=>{if(x.k==="High"||x.k==="Medium"){const out=x.need.filter(r=>!evidenced(S,r)).map(r=>REQ[r][2]);recs.push({p:x.k,a:"R&W coverage",t:"R&W rep: "+x.t+". "+x.st+". "+(x.k==="High"?"Close the diligence gap"+(out.length?" (outstanding: "+out.join("; ")+")":"")+" or negotiate a specific indemnity or escrow before the underwriting call.":"Complete review and provide supporting evidence before the underwriting call.")});}});
+  if(sopPct<100)recs.push({p:sopPct<50?"Medium":"Low",a:"SOP",t:"SOP is "+sopPct+"% complete ("+sopDone+" of "+SOP.length+" steps). Close out the remaining steps, including underwriter delivery and the no-claims declaration."});
+  over.forEach(x=>recs.push({p:"Medium",a:"Total cost of risk",t:x[1]+" is more than 15% above the peer benchmark. Review program structure and retention."}));
+  if(unr)recs.push({p:"Low",a:"Benchmarking",t:"Enter target and peer data for "+unr+" unrated metric(s) to complete the risk assessment."});
+  const PO={High:0,Medium:1,Low:2};recs.sort((a,b)=>PO[a.p]-PO[b.p]);
+  const copy=async()=>{const t=ref.current.innerText;try{await navigator.clipboard.writeText(t);setNote("Report copied to clipboard.");}catch(e){const r=document.createRange();r.selectNodeContents(ref.current);const s=getSelection();s.removeAllRanges();s.addRange(r);setNote("Report selected. Press Ctrl/Cmd+C to copy.");}};
+  const pdf=async()=>{
+    const J=window.jspdf&&window.jspdf.jsPDF;
+    if(!J){setNote("The PDF library did not load. Use Copy report instead.");return;}
+    if(!dlr.current){setNote("Downloads are not available in this view. Use Copy report instead.");return;}
+    try{
+      const clean=(t)=>(t||"").replace(/\s+/g," ").replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,"-").replace(/…/g,"...").replace(/•/g,"-").replace(/[^\x20-\x7E -ÿ]/g,"").trim();
+      const doc=new J({unit:"pt",format:"letter"}),M=48,PW=doc.internal.pageSize.getWidth(),PH=doc.internal.pageSize.getHeight(),W=PW-2*M;
+      let y=M;
+      const room=(h)=>{if(y+h>PH-M){doc.addPage();y=M;}};
+      const para=(t,size,bold,gap)=>{doc.setFont("helvetica",bold?"bold":"normal");doc.setFontSize(size);const lh=size*1.3;doc.splitTextToSize(t,W).forEach(l=>{room(lh);y+=size;doc.text(l,M,y);y+=lh-size;});y+=gap||0;};
+      const walk=(el)=>{for(const n of el.children){const tg=n.tagName;
+        if(tg==="H2")para(clean(n.innerText),18,true,6);
+        else if(tg==="H3"){y+=8;para(clean(n.innerText),13,true,4);}
+        else if(tg==="TABLE"){room(60);doc.autoTable({html:n,startY:y,margin:{left:M,right:M,bottom:M},theme:"striped",styles:{fontSize:8,cellPadding:3,overflow:"linebreak"},headStyles:{fillColor:[18,48,107],textColor:255},didParseCell:(d)=>{d.cell.text=d.cell.text.map(s=>clean(s));}});y=doc.lastAutoTable.finalY+12;}
+        else if(tg==="UL"){[...n.children].forEach(li=>{const t=clean(li.innerText);if(t)para("- "+t,9.5,false,2);});y+=4;}
+        else if(tg==="P"){const t=clean(n.innerText);if(t)para(t,9.5,false,6);}
+        else if(n.classList.contains("justify-between")){const t=[...n.children].map(c=>clean(c.innerText)).filter(Boolean).join(" - ");if(t)para(t,11,true,3);}
+        else if(n.classList.contains("card")&&n.children.length===2){para(clean(n.children[0].innerText)+": "+clean(n.children[1].innerText),10,false,2);}
+        else if(n.children.length&&[...n.children].some(c=>/^(DIV|UL|P|TABLE|SECTION|H2|H3)$/.test(c.tagName)))walk(n);
+        else{const t=clean(n.innerText);if(t)para(t,9,false,3);}
+      }};
+      walk(ref.current);
+      const np=doc.getNumberOfPages();for(let i=1;i<=np;i++){doc.setPage(i);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Page "+i+" of "+np,PW-M,PH-24,{align:"right"});}
+      const fn=((name||"diligence").replace(/[^a-z0-9]+/gi,"-").replace(/^-|-$/g,"").slice(0,60)||"diligence")+"-diligence-report.pdf";
+      await dlr.current.save({filename:fn,data:doc.output("blob")});
+      setNote("PDF saved.");
+    }catch(e){setNote(e&&e.code==="declined"?"Download cancelled.":"Could not save the PDF ("+((e&&(e.code||e.message))||"error")+"). Use Copy report instead.");}
+  };
+  const print=()=>{try{window.print();}catch(e){setNote("Printing isn’t available in this view. Use Copy report instead.");}};
+  const B=(k,l)=>html`<span class=${"px-2.5 py-1 rounded-full text-xs font-semibold ring-1 whitespace-nowrap "+(BADGE[k]||BADGE["Not rated"])}>${l||k}</span>`;
+  const H=(t)=>html`<h3 class="text-lg font-semibold mb-3 pb-2 border-b line">${t}</h3>`;
+  const fn=(id)=>((S.reqs[id]||{}).files||[]).map(f=>f.name).join(", ")||"—";
+  const dt=new Date().toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"});
+  const TH=(a)=>html`<thead><tr class="muted text-left text-xs uppercase tracking-wide">${a.map(x=>html`<th key=${x} class="p-2">${x}</th>`)}</tr></thead>`;
+  return html`<div class="space-y-5">
+    <div class="card p-4 flex flex-wrap gap-3 items-center noprint"><label class="text-sm flex items-center gap-2">Target company <input class="num" style=${{width:"16rem",textAlign:"left"}} placeholder="Company name" value=${name} onInput=${e=>upd(s=>({...s,meta:{...s.meta,name:e.target.value}}))}/></label>
+      <button class="px-3 py-2 rounded-lg soft font-medium text-sm" onClick=${copy}>Copy report</button><button class="px-3 py-2 rounded-lg soft font-medium text-sm" onClick=${pdf}>Download PDF</button><span class="text-xs muted">${note||"The report updates live from the checklist, documents, benchmarks, IBNR, cost of risk and EBITDA inputs."}</span></div>
+    <div ref=${ref} class="card p-6 sm:p-8 space-y-8">
+      <div><div class="text-xs font-semibold tracking-widest uppercase muted">Diligence report</div><h2 class="text-2xl font-semibold mt-1">${name||"Target company"}: Risk, EH&B & Retirement Diligence</h2><div class="text-sm muted mt-1">Prepared ${dt}</div></div>
+      <section>${H("1. Executive summary")}
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4"><div class="card p-3"><div class="text-xs muted">Overall assessment</div><div class="mt-1">${B(OVB[overall],overall)}</div></div><div class="card p-3"><div class="text-xs muted">Checklist addressed</div><div class="text-xl font-semibold">${pct}%</div></div><div class="card p-3"><div class="text-xs muted">Documents received</div><div class="text-xl font-semibold">${got.length}/${REQS.length}</div></div><div class="card p-3"><div class="text-xs muted">High / Medium findings</div><div class="text-xl font-semibold">${hi} / ${me}</div></div></div>
+        <p class="text-sm leading-relaxed">${name||"The target"}’s diligence file is ${pct}% addressed (${done} of ${items.length} checklist items), with ${got.length} of ${REQS.length} requested documents received. Findings across benchmarks, compliance items and IBNR total ${hi} high and ${me} medium. Health IBNR is rated ${ib.hR} and P&C / workers’ comp IBNR is rated ${ib.pR}. Health & benefits compliance is rated ${hbW}. R&W readiness: ${rCov} of ${rApp.length} applicable rep areas are expected to be covered, with ${rGap} gap(s) or known issue(s) and ${rPart} needing follow-up (${rdy}). SOP completion is ${sopPct}%. Overall risk is assessed as <b>${overall}</b>.</p></section>
+      <section>${H("2. Assessment of programs in place")}<div class="space-y-4">${cats.map(x=>html`<div key=${x.c} class="border line rounded-xl p-4"><div class="flex justify-between items-center mb-2"><div class="font-semibold">${ICON[x.c]} ${x.c}</div>${B(x.w,x.w==="Not rated"?x.w:x.w+" Risk")}</div>
+        <ul class="text-sm space-y-1 list-disc pl-5"><li>${x.g.length} of ${x.rq.length} requested documents on file; ${x.its.filter(i=>i.done).length} of ${x.its.length} checklist items addressed.</li>
+        ${x.g.length?html`<li>On file: ${x.g.map(r=>r[2]).join("; ")}.</li>`:null}
+        ${x.g.length<x.rq.length?html`<li>Outstanding: ${x.rq.filter(r=>!evidenced(S,r[0])).map(r=>r[2]).join("; ")}.</li>`:null}
+        ${x.flags.length?html`<li>Benchmark flags: ${x.flags.map(i=>rows[i].m+" ("+rk[i]+")").join("; ")}.</li>`:null}
+        ${x.c==="Health & Benefits"&&ib.hR!=="Not rated"?html`<li>Health IBNR: ${ib.hR} (reserve covers ${Math.round(ib.hRat*100)}% of estimate).</li>`:null}
+        ${x.c==="P&C"&&ib.pR!=="Not rated"?html`<li>P&C / WC IBNR: ${ib.pR} (reserve covers ${Math.round(ib.pRat*100)}% of estimate).</li>`:null}</ul></div>`)}</div></section>
+      <section>${H("3. Compliance checklist with risk rating")}<div class="scroll"><table class="w-full text-sm" style=${{minWidth:700}}>${TH(["Area","Requirement","Status","Risk","Evidence on file"])}
+        <tbody>${items.map((x,i)=>html`<tr key=${i} class="border-t line align-top"><td class="p-2">${x.c}</td><td class="p-2">${x.t}</td><td class="p-2">${x.st}</td><td class="p-2">${B(x.k==="N/A"?"Not rated":x.k,x.k==="N/A"?"N/A":x.k)}</td><td class="p-2 text-xs muted">${fn(x.r)}</td></tr>`)}</tbody></table></div>
+        <p class="text-xs muted mt-2">Risk logic: Accepted or signed-off items are Low; items on file but not yet accepted are Medium if the requirement is critical; missing items are High (critical), Medium or Low by requirement; flagged exceptions are High; not-applicable items are excluded.</p></section>
+      <section>${H("4. Health & benefits compliance")}<p class="text-sm mb-3">Compliance rating for health & welfare plans (funding, stop-loss, ERISA/SPD, ACA reporting and nondiscrimination testing): ${B(hbW,hbW==="Not rated"?hbW:hbW+" Risk")}</p>
+        <div class="scroll"><table class="w-full text-sm" style=${{minWidth:600}}>${TH(["Requirement","Status","Risk","Evidence on file"])}<tbody>${hbItems.map((x,i)=>html`<tr key=${i} class="border-t line align-top"><td class="p-2">${x.t}</td><td class="p-2">${x.st}</td><td class="p-2">${B(x.k==="N/A"?"Not rated":x.k,x.k==="N/A"?"N/A":x.k)}</td><td class="p-2 text-xs muted">${fn(x.r)}</td></tr>`)}</tbody></table></div></section>
+      <section>${H("5. IBNR assessment")}<div class="scroll"><table class="w-full text-sm" style=${{minWidth:560}}>${TH(["Program","Estimated IBNR","Reserve held","Coverage","Risk"])}<tbody>
+        <tr class="border-t line"><td class="p-2">Health plan (lag method)</td><td class="p-2">${dl(ib.hEst)}</td><td class="p-2">${dl(ib.b.hh)}</td><td class="p-2">${ib.hRat==null?"—":Math.round(ib.hRat*100)+"%"}</td><td class="p-2">${B(ib.hR)}</td></tr>
+        <tr class="border-t line"><td class="p-2">P&C / workers’ comp (loss development)</td><td class="p-2">${dl(ib.pEst)}</td><td class="p-2">${dl(ib.b.ph)}</td><td class="p-2">${ib.pRat==null?"—":Math.round(ib.pRat*100)+"%"}</td><td class="p-2">${B(ib.pR)}</td></tr></tbody></table></div>
+        <p class="text-xs muted mt-2">IBNR figures are estimates built from the inputs on the IBNR tab and illustrative development factors. They should be validated by an actuary.</p></section>
+      <section>${H("6. Benchmark findings")}<div class="scroll"><table class="w-full text-sm" style=${{minWidth:560}}>${TH(["Metric","Target","Peer median","Best practice","Risk"])}
+        <tbody>${rows.map((r,i)=>html`<tr key=${i} class="border-t line"><td class="p-2">${r.m}</td><td class="p-2">${r.t??"—"}</td><td class="p-2">${r.b??"—"}</td><td class="p-2">${r.bp??"—"}</td><td class="p-2">${B(rk[i])}</td></tr>`)}</tbody></table></div></section>
+      <section>${H("7. Total cost of risk and EBITDA impact")}<p class="text-sm leading-relaxed">${rv?"Total cost of risk is "+fk(tot)+", or "+(tot/(rv*1000)*100).toFixed(2)+"% of $"+rv+"M revenue."+(pl.length?" On lines with peer data, the target spends "+fk(aD)+" versus a peer benchmark of "+fk(pD)+"."+(over.length?" Lines more than 15% above peers: "+over.map(x=>x[1]).join("; ")+".":""):""):"Enter revenue and cost lines on the Total Cost of Risk tab to include this analysis."} ${g("base")?"Under the modeled scenario, recurring cost impact is "+fmtM(rec)+" per year and the one-time D&O tail is "+fmtM(-tail)+", for pro-forma EBITDA of $"+(g("base")+rec-tail).toFixed(2)+"M against a base of $"+g("base").toFixed(2)+"M.":"Enter a base EBITDA on the Pro-Forma EBITDA tab to include the EBITDA impact."}</p></section>
+      <section>${H("8. Reps & warranties (R&W) insurance readiness")}<p class="text-sm mb-3">Submission readiness: ${B(rdyK,rdy)} · ${rCov} of ${rApp.length} applicable rep areas expected to be covered.</p>
+        <div class="scroll"><table class="w-full text-sm" style=${{minWidth:640}}>${TH(["Rep area","Evidence on file","Expected R&W position","Risk"])}<tbody>${reps.map((x,i)=>html`<tr key=${i} class="border-t line align-top"><td class="p-2">${x.t}</td><td class="p-2">${x.need.length?x.have.length+" of "+x.need.length+" requests":"—"}</td><td class="p-2">${x.st}</td><td class="p-2">${B(x.k==="N/A"?"Not rated":x.k,x.k==="N/A"?"N/A":x.k)}</td></tr>`)}</tbody></table></div>
+        ${exclList.length?html`<p class="text-sm mt-3"><b>Expected exclusions or special handling from this file:</b> ${exclList.join("; ")}.</p>`:null}
+        <p class="text-xs muted mt-2">Buy-side R&W policies typically exclude known issues (including flagged exceptions), underfunded DB plan and multiemployer withdrawal liability, wage-and-hour matters, fines and penalties that are uninsurable by law, and purchase price adjustments. Underwriters rely on the diligence report and SOP evidence for each rep area, and exact terms vary by insurer and policy.</p></section>
+      <section>${H("9. SOP status")}<div class="scroll"><table class="w-full text-sm" style=${{minWidth:480}}>${TH(["Phase","Steps complete","Status"])}<tbody>${PHASES.map((ph,pi)=>{const st=SOP.filter(x=>x[1]===pi),d=st.filter(x=>(sp[x[0]]||{}).d).length;return html`<tr key=${ph} class="border-t line"><td class="p-2">${ph}</td><td class="p-2">${d} of ${st.length}</td><td class="p-2">${B(d===st.length?"Low":d>0?"Medium":"High",d===st.length?"Complete":d>0?"In progress":"Not started")}</td></tr>`;})}</tbody></table></div>
+        ${sopDone<SOP.length?html`<p class="text-sm mt-3"><b>Open steps:</b> ${SOP.filter(x=>!(sp[x[0]]||{}).d).slice(0,12).map(x=>x[2]).join(" ")}${SOP.length-sopDone>12?" … and "+(SOP.length-sopDone-12)+" more.":""}</p>`:null}</section>
+      <section>${H("10. Recommendations")}${recs.length?html`<div class="scroll"><table class="w-full text-sm" style=${{minWidth:560}}>${TH(["Priority","Area","Recommendation"])}
+        <tbody>${recs.map((r,i)=>html`<tr key=${i} class="border-t line align-top"><td class="p-2">${B(r.p)}</td><td class="p-2 whitespace-nowrap">${r.a}</td><td class="p-2">${r.t}</td></tr>`)}</tbody></table></div>`:html`<p class="text-sm muted">No recommendations yet. Add benchmark data, IBNR inputs and documents to generate findings.</p>`}</section>
+      <p class="text-xs muted border-t line pt-4">This report is generated from the documents tracked, figures entered and benchmark data provided. Items are marked addressed when a supporting document is on file or a reviewer signs them off; the report does not review document contents. Findings should be validated by qualified advisors before reliance.</p>
+    </div></div>`;
+}
+
+function App(){
+  const [S,setS]=useState(SEED),[i,setI]=useState(0),[msg,setMsg]=useState(""),[assets,setAssets]=useState(null),[sync,setSync]=useState("local");
+  const ref=useRef(SEED),dbr=useRef(null),tm=useRef(null);
+  useEffect(()=>{(async()=>{
+    try{if(!window.claude||!claude.use)return;
+      const a=await claude.use("assets");setAssets(a);
+      const db=await claude.use("db");if(!db)return;const d=db.doc("dd/state2");dbr.current=d;
+      d.onSnapshot(s=>{if(s.metadata&&s.metadata.hasPendingWrites)return;const x=s.exists&&s.data();if(x&&x.json){try{const p=JSON.parse(x.json);ref.current={...INIT,...p};setS(ref.current);}catch(e){}}setSync("saved");},()=>setSync("local"));
+    }catch(e){}})();},[]);
+  const upd=(fn)=>{const n=fn(ref.current);ref.current=n;setS(n);clearTimeout(tm.current);tm.current=setTimeout(()=>{const d=dbr.current;if(d){setSync("saving");d.set({json:JSON.stringify(ref.current)}).then(()=>setSync("saved")).catch(()=>setSync("local"));}},500);};
+  const tabs=[["Audit Checklist",Checklist],["SOP Checklist",Sop],["Document Tracker",Docs],["Benchmarking",Benchmark],["Total Cost of Risk",Tcor],["Pro-Forma EBITDA",Calc],["IBNR",Ibnr],["Generate Report",Report]];
+  const View=tabs[i][1];
+  const [rc,setRc]=useState(false);
+  const reset=async()=>{if(!rc){setRc(true);setTimeout(()=>setRc(false),4000);return;}setRc(false);
+    const fs=Object.values(ref.current.reqs).flatMap(r=>r.files||[]).concat(ref.current.unassigned);
+    
+    upd(()=>JSON.parse(JSON.stringify(SEED)));setMsg("");};
+  return html`<div class="max-w-6xl mx-auto p-4 sm:p-8"><header class="mb-6 flex flex-wrap justify-between items-end gap-2"><div><h1 class="text-2xl sm:text-3xl font-semibold">Risk; EH&B; Retirement - Diligence</h1></div>
+    <div class="text-xs muted flex items-center gap-3"><span>${sync==="local"?"Demo: changes are not saved":sync==="saving"?"Saving…":"All changes saved"}</span><button class="px-3 py-1 rounded-lg soft font-medium" style=${{color:rc?"#e11d48":"inherit"}} onClick=${reset}>${rc?"Click again to erase everything":"Reset all data"}</button></div></header>
+    <nav class="flex gap-1 p-1 rounded-xl soft mb-6 overflow-x-auto" style=${{width:"fit-content",maxWidth:"100%"}}>${tabs.map(([n],j)=>html`<button key=${n} onClick=${()=>setI(j)} class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap" style=${{background:i===j?"var(--card)":"transparent",boxShadow:i===j?"0 1px 3px rgba(0,0,0,.12)":"none",color:i===j?"var(--text)":"var(--muted)"}}>${n}</button>`)}</nav>
+    <${View} S=${S} upd=${upd} svc=${{assets,msg,setMsg}}/></div>`;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(html`<${App}/>`);
+</script>
+</body>
+</html>
